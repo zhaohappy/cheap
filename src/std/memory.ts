@@ -123,6 +123,7 @@ export function readCString(pointer: pointer<char>, max?: uint32) {
   assert(pointer, 'Out Of Bounds, address: 0')
   assert(Allocator.isAlloc(pointer), `address ${pointer} is not alloc`)
   let stringLen = 0
+  let rawPointer: pointer<char> = pointer
   while (CTypeEnumRead[CTypeEnum.char](pointer++)) {
     stringLen++
     if (max && stringLen >= max) {
@@ -130,7 +131,7 @@ export function readCString(pointer: pointer<char>, max?: uint32) {
     }
   }
   const len = Math.min(stringLen, max ?? stringLen)
-  return text.decode(mapUint8Array(pointer, len))
+  return text.decode(mapUint8Array(rawPointer, len))
 }
 
 export function writeCString(dst: pointer<void>, str: string, max?: uint32, addNull: boolean = true) {

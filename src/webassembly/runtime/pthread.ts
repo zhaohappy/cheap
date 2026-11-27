@@ -61,7 +61,9 @@ export function wasm_cpu_core_count() {
 }
 
 export function wasm_threw_error(code: int32, msg: pointer<char>) {
-  throw new Error(readCString(msg))
+  const error = new Error(readCString(msg))
+  console.error(`error code: ${code}, message: ${error.message}`)
+  throw error
 }
 
 wasm_pthread_mutex_init = function (mutex: pointer<Mutex>, attr: pointer<void>) {
