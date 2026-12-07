@@ -35,10 +35,12 @@ export const HEAP_INITIAL: uint32 = (ENV.CHEAP_HEAP_INITIAL ?? defined(CHEAP_HEA
 
 /**
  * 堆最大大小
- * ios safari 16 以下 对最大值有限制，太大分配不出来
+ * ios safari 17 及以下 对最大值有限制，太大分配不出来
+ * iOS 18 之前真机 WebKit 的 Primitive Gigacage 只有 2GB，共享内存需要按最大值一次性预留地址空间，
+ * 最大值为 4GB 时 new WebAssembly.Memory 直接抛 Out of memory，iOS 18 起 Gigacage 扩到 16GB
  */
 export const HEAP_MAXIMUM: uint32 = ENV.CHEAP_HEAP_MAXIMUM
-  ?? (USE_THREADS && (os.ios && !browser.checkVersion(os.version, '17', true))
+  ?? (USE_THREADS && (os.ios && !browser.checkVersion(os.version, '18', true))
     ? 8192
     : (defined(WASM_64)
       // 64 位最大 16GB
