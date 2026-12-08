@@ -34,12 +34,19 @@ export const HEAP_OFFSET = 1024
 export const HEAP_INITIAL: uint32 = (ENV.CHEAP_HEAP_INITIAL ?? defined(CHEAP_HEAP_INITIAL))
 
 /**
- * 堆最大大小
- * ios safari 16 以下 对最大值有限制，太大分配不出来
+ * iOS 18 以下和共享内存分配失败降级时的堆最大大小
  */
-export const HEAP_MAXIMUM: uint32 = ENV.CHEAP_HEAP_MAXIMUM
-  ?? (USE_THREADS && (os.ios && !browser.checkVersion(os.version, '17', true))
-    ? 8192
+export const HEAP_MAXIMUM_FALLBACK: uint32 = 8192
+
+/**
+ * 堆最大大小
+ * ios safari 17 及以下 对最大值有限制，太大分配不出来
+ * iOS 18 之前真机 WebKit 的 Primitive Gigacage 只有 2GB，共享内存需要按最大值一次性预留地址空间，
+ * 最大值为 4GB 时 new WebAssembly.Memory 直接抛 Out of memory，iOS 18 起 Gigacage 扩到 16GB
+ */
+export let HEAP_MAXIMUM: uint32 = ENV.CHEAP_HEAP_MAXIMUM
+  ?? (USE_THREADS && (os.ios && !browser.checkVersion(os.version, '18', true))
+    ? HEAP_MAXIMUM_FALLBACK
     : (defined(WASM_64)
       // 64 位最大 16GB
       ? 262144
@@ -47,3 +54,14 @@ export const HEAP_MAXIMUM: uint32 = ENV.CHEAP_HEAP_MAXIMUM
       : 65536
     )
   )
+
+/**
+ * 修改堆最大大小
+ * 主线程创建堆失败降级时使用，同步到 SELF 上让之后创建的子线程拿到相同的值
+ */
+export function setHeapMaximum(maximum: uint32) {
+  HEAP_MAXIMUM = maximum
+  if (!defined(ENV_NODE)) {
+    (SELF as any).CHEAP_HEAP_MAXIMUM = maximum
+  }
+}

@@ -12,7 +12,7 @@ import initAtomics from './thread/atomicsImpl'
 import * as memoryAsm from './asm/memory'
 import * as atomicsAsm from './thread/asm/atomics'
 import initCtypeEnumImpl from './ctypeEnumImpl'
-import { isWorker, isAudioWorklet, browser, os } from '@libmedia/common'
+import { isWorker, isAudioWorklet, browser, os, logger } from '@libmedia/common'
 if (defined(ENV_NODE) && !defined(ENV_CJS)) {
   // @ts-ignore
   import { isMainThread as isMainThread_ } from 'worker_threads'
@@ -373,6 +373,38 @@ export async function initThread(options: {
   isMainThread = false
 }
 
+function newMemory(maximum: uint32) {
+  return new WebAssembly.Memory({
+    initial: reinterpret_cast<size>(config.HEAP_INITIAL),
+    maximum: reinterpret_cast<size>(maximum),
+    shared: config.USE_THREADS,
+    // @ts-ignore
+    address: defined(WASM_64) ? 'i64' : 'i32',
+    // @ts-ignore
+    index: defined(WASM_64) ? 'i64' : 'i32'
+  })
+}
+
+/**
+ * 创建堆
+ * 共享内存需要按最大值一次性预留地址空间，地址空间不够时直接抛 Out of memory
+ * 比如 iOS 18 之前真机只有 2GB，而请求桌面网站的 iPadOS 和 Mac 的 UA 一样识别不出来
+ * 失败时降到 HEAP_MAXIMUM_FALLBACK 再试一次
+ */
+function createMemory() {
+  try {
+    return newMemory(config.HEAP_MAXIMUM)
+  }
+  catch (error) {
+    if (!config.USE_THREADS || config.HEAP_MAXIMUM <= config.HEAP_MAXIMUM_FALLBACK) {
+      throw error
+    }
+    logger.warn(`create shared memory with maximum ${config.HEAP_MAXIMUM} failed, retry with maximum ${config.HEAP_MAXIMUM_FALLBACK}, error: ${error}`)
+    config.setHeapMaximum(config.HEAP_MAXIMUM_FALLBACK)
+    return newMemory(config.HEAP_MAXIMUM)
+  }
+}
+
 /**
  * 主线程初始化
  */
@@ -388,15 +420,7 @@ export function initMain() {
     initAtomics(getAtomicsBuffer)
   }
 
-  Memory = SELF.CHeap?.Memory ? SELF.CHeap.Memory : new WebAssembly.Memory({
-    initial: reinterpret_cast<size>(config.HEAP_INITIAL),
-    maximum: reinterpret_cast<size>(config.HEAP_MAXIMUM),
-    shared: config.USE_THREADS,
-    // @ts-ignore
-    address: defined(WASM_64) ? 'i64' : 'i32',
-    // @ts-ignore
-    index: defined(WASM_64) ? 'i64' : 'i32'
-  })
+  Memory = SELF.CHeap?.Memory ? SELF.CHeap.Memory : createMemory()
 
   if (!defined(DEBUG) && defined(ENABLE_THREADS) || defined(WASM_64)) {
     if (defined(ENV_NODE)) {
